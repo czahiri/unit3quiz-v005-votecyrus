@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
 } from 'firebase/auth'
 import type { User } from 'firebase/auth'
@@ -55,6 +57,15 @@ export function VoterRegistration({
     if (!seen && !submitted) setIsModalOpen(true)
   }, [autoPopup])
 
+  // Allow global "Sign in / Vote" button to open the modal.
+  useEffect(() => {
+    function onOpen() {
+      setIsModalOpen(true)
+    }
+    window.addEventListener('openVoteModal', onOpen)
+    return () => window.removeEventListener('openVoteModal', onOpen)
+  }, [])
+
   function saveStance(next: Stance) {
     setStance(next)
     if (next) localStorage.setItem('voteStance', next)
@@ -75,6 +86,20 @@ export function VoterRegistration({
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Authentication error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function googleSignIn() {
+    if (!auth) return
+    setError(null)
+    setBusy(true)
+    try {
+      const provider = new GoogleAuthProvider()
+      await signInWithPopup(auth, provider)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Google sign-in error')
     } finally {
       setBusy(false)
     }
@@ -107,7 +132,7 @@ export function VoterRegistration({
       await submitVote({ user, stance, candidate, source })
       setVoteStatus('submitted')
       localStorage.setItem('hasSubmittedVote', '1')
-      setIsModalOpen(false)
+      window.dispatchEvent(new CustomEvent('voteSubmitted', { detail: { candidate, stance } }))
     } catch (e) {
       setVoteStatus('error')
       setVoteError(e instanceof Error ? e.message : 'Failed to submit vote.')
@@ -125,6 +150,7 @@ export function VoterRegistration({
   }
 
   const ctaLabel = stance === 'support' ? `Submit vote for ${candidate}` : stance === 'against' ? `Submit vote (against)` : 'Submit vote'
+  const submittedLabel = stance === 'support' ? `Submitted (for ${candidate})` : 'Submitted'
 
   const content = (
     <>
@@ -186,14 +212,14 @@ export function VoterRegistration({
             <button
               className="btn btnPrimary"
               onClick={() => castVote(isModalOpen ? 'modal' : 'page')}
-              disabled={!configured || voteStatus === 'submitting'}
+              disabled={!configured || voteStatus === 'submitting' || voteStatus === 'submitted'}
               type="button"
             >
-              {voteStatus === 'submitting' ? 'Submitting…' : ctaLabel}
+              {voteStatus === 'submitting' ? 'Submitting…' : voteStatus === 'submitted' ? submittedLabel : ctaLabel}
             </button>
           </div>
           {voteStatus === 'submitted' ? (
-            <div className="muted small">Vote recorded. Thank you for participating.</div>
+            <div className="muted small">Vote recorded. You can close the pop‑up or keep exploring the data.</div>
           ) : null}
           {voteStatus === 'error' && voteError ? <div className="error">{voteError}</div> : null}
         </div>
@@ -214,6 +240,13 @@ export function VoterRegistration({
             >
               I’m already registered
             </button>
+          </div>
+
+          <div className="row">
+            <button className="btn btnSoft" onClick={googleSignIn} disabled={!configured || busy} type="button">
+              Continue with Google
+            </button>
+            <div className="muted small">Fastest way to register your vote.</div>
           </div>
 
           <div className="grid2">
@@ -248,11 +281,11 @@ export function VoterRegistration({
             <button
               className="btn btnSoft"
               onClick={() => castVote(isModalOpen ? 'modal' : 'page')}
-              disabled={!configured || voteStatus === 'submitting' || !stance}
+              disabled={!configured || voteStatus === 'submitting' || voteStatus === 'submitted' || !stance}
               type="button"
               title={!stance ? 'Choose Support or Against first' : undefined}
             >
-              {voteStatus === 'submitting' ? 'Submitting…' : ctaLabel}
+              {voteStatus === 'submitting' ? 'Submitting…' : voteStatus === 'submitted' ? submittedLabel : ctaLabel}
             </button>
             <div className="muted small">Your vote is recorded after you’re signed in.</div>
           </div>

@@ -13,6 +13,69 @@
   padding: 22px 18px 64px;
 }
 
+.topBar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(10px);
+  background: rgba(248, 250, 252, 0.65);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10);
+}
+
+.topBarInner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 10px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.topBarBrand {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.authWidget {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.authPill {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.75);
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: rgba(15, 23, 42, 0.78);
+  max-width: min(56vw, 420px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btnSm {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.toast {
+  position: fixed;
+  right: 16px;
+  top: 72px;
+  z-index: 60;
+  background: rgba(17, 24, 39, 0.92);
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+  animation: popIn 180ms ease-out;
+  max-width: min(420px, 90vw);
+}
+
 .hero {
   padding: 36px 0 12px;
 }

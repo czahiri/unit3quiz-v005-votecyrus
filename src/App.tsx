@@ -1,16 +1,22 @@
 import './App.css'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { LineChart } from './components/LineChart'
 import { VoterRegistration } from './components/VoterRegistration'
+import { useAuthUser } from './hooks/useAuthUser'
 import { useWarehouseRetailData } from './hooks/useWarehouseRetailData'
 import type { Metric } from './utils/warehouseRetail'
 import { ALL_DRUG_TYPES_KEY, metricLabel, metricValue } from './utils/warehouseRetail'
+import { auth } from './lib/firebase'
+import { signOut } from 'firebase/auth'
+import { upsertUserProfile } from './lib/users'
 
 function App() {
   const data = useWarehouseRetailData()
+  const authState = useAuthUser()
 
   const [itemType, setItemType] = useState<string>(ALL_DRUG_TYPES_KEY)
   const [metric, setMetric] = useState<Metric>('retailSales')
+  const [toast, setToast] = useState<string | null>(null)
 
   const githubUrl =
     (import.meta.env.VITE_PUBLIC_GITHUB_URL as string | undefined) ??
@@ -63,8 +69,64 @@ function App() {
     return rows.slice(0, 8).map((r) => ({ ...r, pct: ((r.value ?? 0) / max) * 100 }))
   }, [dataset, metric])
 
+  // Persist user profiles in Firestore when signed in.
+  useEffect(() => {
+    if (authState.status !== 'signed_in') return
+    upsertUserProfile(authState.user).catch(() => {
+      // non-fatal
+    })
+  }, [authState])
+
+  // Toast when vote is submitted.
+  useEffect(() => {
+    function onVoteSubmitted(e: Event) {
+      const ev = e as CustomEvent<{ candidate?: string }>
+      const who = ev.detail?.candidate ?? 'Cyrus'
+      setToast(`Vote submitted for ${who}. Thank you!`)
+      window.setTimeout(() => setToast(null), 3200)
+    }
+    window.addEventListener('voteSubmitted', onVoteSubmitted)
+    return () => window.removeEventListener('voteSubmitted', onVoteSubmitted)
+  }, [])
+
+  async function doSignOut() {
+    if (!auth) return
+    await signOut(auth)
+  }
+
+  function openVoteModal() {
+    window.dispatchEvent(new Event('openVoteModal'))
+  }
+
   return (
     <div className="page">
+      <div className="topBar">
+        <div className="topBarInner">
+          <div className="topBarBrand">Cyrus Campaign</div>
+          <div className="authWidget">
+            {authState.status === 'signed_in' ? (
+              <>
+                <div className="authPill" title={authState.user.email ?? undefined}>
+                  Signed in{authState.user.email ? `: ${authState.user.email}` : ''}
+                </div>
+                <button className="btn btnSoft btnSm" type="button" onClick={doSignOut}>
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="authPill">Not signed in</div>
+                <button className="btn btnPrimary btnSm" type="button" onClick={openVoteModal}>
+                  Sign in / Vote
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {toast ? <div className="toast" role="status" aria-live="polite">{toast}</div> : null}
+
       <header className="hero">
         <div className="heroInner">
           <div className="pill">unit3quiz-v005 — Warehouse & Retail Sales</div>
@@ -153,8 +215,8 @@ function App() {
 
           <LineChart
             points={points}
-            title={`${itemTypeLabel} — ${metricLabel(metric)}`}
-            subtitle="Monthly totals across all suppliers"
+            title={`Drug Sales (Alcohol): ${itemTypeLabel} — ${metricLabel(metric)}`}
+            subtitle="Monthly totals across all suppliers (reported sales/transfers/warehouse movement)"
           />
         </section>
 
