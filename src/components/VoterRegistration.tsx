@@ -272,8 +272,8 @@ export function VoterRegistration({
       {/* Auth */}
       {user ? (
         <div className="success">
-          <div className="successTitle">Signed in.</div>
-          <div className="muted">Logged in as {user.email ?? 'registered voter'}.</div>
+          <div className="successTitle">Thank you for your support.</div>
+          <div className="muted">You’re registered and signed in as {user.email ?? 'registered voter'}.</div>
           <div className="row">
             <button className="btn btnSoft" onClick={doSignOut} type="button">
               Sign out
@@ -287,6 +287,11 @@ export function VoterRegistration({
               {voteStatus === 'submitting' || voteStatus === 'submitted' ? submittedLabel : ctaLabel}
             </button>
           </div>
+          {stance === 'against' ? (
+            <div className="muted small">
+              You’re signed in. If you want to vote <b>for</b> Cyrus, switch your stance to <b>Support</b> and submit.
+            </div>
+          ) : null}
           {voteStatus === 'submitted' ? (
             <div className="muted small">Vote recorded. You can close the pop‑up or keep exploring the data.</div>
           ) : null}
