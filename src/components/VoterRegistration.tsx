@@ -62,9 +62,9 @@ export function VoterRegistration({ statement }: { statement: string }) {
   return (
     <section className="card">
       <div className="sectionHeader">
-        <h2 className="h2">Voter Registration</h2>
+        <h2 className="h2">Vote for Cyrus</h2>
         <div className="muted">
-          I’m running on this issue. If you support the plan below, register to vote and help me pass it.
+          If you support Cyrus’s plan below, register (or sign in) to vote. If you’re against it, you can still explore the data.
         </div>
       </div>
 
@@ -74,14 +74,14 @@ export function VoterRegistration({ statement }: { statement: string }) {
           onClick={() => saveStance('support')}
           type="button"
         >
-          Support
+          Support Cyrus
         </button>
         <button
           className={`btn ${stance === 'against' ? 'btnDanger' : 'btnSoft'}`}
           onClick={() => saveStance('against')}
           type="button"
         >
-          Against
+          Against Cyrus
         </button>
         <button className="btn btnGhost" onClick={() => saveStance(null)} type="button">
           Reset
@@ -115,7 +115,7 @@ export function VoterRegistration({ statement }: { statement: string }) {
       {stance === 'support' ? (
         user ? (
           <div className="success">
-            <div className="successTitle">Thank you for your support.</div>
+            <div className="successTitle">Thank you for voting for Cyrus.</div>
             <div className="muted">Logged in as {user.email ?? 'registered voter'}.</div>
             <div className="row">
               <button className="btn btnSoft" onClick={doSignOut} type="button">
@@ -131,7 +131,7 @@ export function VoterRegistration({ statement }: { statement: string }) {
                 onClick={() => setMode('register')}
                 type="button"
               >
-                Register to vote
+                Register to vote for Cyrus
               </button>
               <button
                 className={`tab ${mode === 'login' ? 'tabActive' : ''}`}

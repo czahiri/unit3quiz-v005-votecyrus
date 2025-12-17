@@ -2,6 +2,8 @@ import { splitCsvLine } from './csv'
 
 export type Metric = 'retailSales' | 'retailTransfers' | 'warehouseSales' | 'totalAll'
 
+export const ALL_DRUG_TYPES_KEY = '__ALL__'
+
 export type MonthlyTotals = {
   monthKey: string // YYYY-MM
   year: number
@@ -16,6 +18,7 @@ export type WarehouseRetailDataset = {
   suppliers: string[] // for optional UI use
   monthKeys: string[] // sorted
   totalsByItemType: Map<string, Map<string, MonthlyTotals>> // itemType -> monthKey -> totals
+  rowCount: number
 }
 
 function toInt(s: string): number | null {
@@ -68,6 +71,8 @@ export function parseWarehouseRetailSalesCsv(text: string): WarehouseRetailDatas
   const supplierSet = new Set<string>()
   const monthSet = new Set<string>()
   const totalsByItemType = new Map<string, Map<string, MonthlyTotals>>()
+  const allTypesByMonth = new Map<string, MonthlyTotals>()
+  let rowCount = 0
 
   function processLine(line: string) {
     if (line.trim().length === 0) return
@@ -76,6 +81,7 @@ export function parseWarehouseRetailSalesCsv(text: string): WarehouseRetailDatas
       header = cols
       return
     }
+    rowCount++
 
     // Known schema columns (by name + fallback indices)
     const idx = (name: string, fallback: number) => {
@@ -102,6 +108,9 @@ export function parseWarehouseRetailSalesCsv(text: string): WarehouseRetailDatas
     const byMonth = totalsByItemType.get(itemType) ?? new Map<string, MonthlyTotals>()
     upsertMonthly(byMonth, year, month, retailSales, retailTransfers, warehouseSales)
     totalsByItemType.set(itemType, byMonth)
+
+    // Also keep an "all types" series so the page truly graphs all data by default.
+    upsertMonthly(allTypesByMonth, year, month, retailSales, retailTransfers, warehouseSales)
   }
 
   for (let i = 0; i <= normalized.length; i++) {
@@ -113,11 +122,12 @@ export function parseWarehouseRetailSalesCsv(text: string): WarehouseRetailDatas
     }
   }
 
-  const itemTypes = Array.from(itemTypeSet).sort((a, b) => a.localeCompare(b))
+  totalsByItemType.set(ALL_DRUG_TYPES_KEY, allTypesByMonth)
+  const itemTypes = [ALL_DRUG_TYPES_KEY, ...Array.from(itemTypeSet).sort((a, b) => a.localeCompare(b))]
   const suppliers = Array.from(supplierSet).sort((a, b) => a.localeCompare(b))
   const monthKeys = Array.from(monthSet).sort((a, b) => a.localeCompare(b))
 
-  return { itemTypes, suppliers, monthKeys, totalsByItemType }
+  return { itemTypes, suppliers, monthKeys, totalsByItemType, rowCount }
 }
 
 export function metricLabel(metric: Metric) {
