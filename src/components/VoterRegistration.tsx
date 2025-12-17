@@ -24,6 +24,34 @@ function sleep(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms))
 }
 
+function voteCacheKey(uid: string) {
+  return `voteCache:${uid}`
+}
+
+function readVoteCache(uid: string): { stance: 'support' | 'against'; candidate?: string; ts?: number } | null {
+  try {
+    const raw = localStorage.getItem(voteCacheKey(uid))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { stance?: unknown; candidate?: unknown; ts?: unknown }
+    if (parsed.stance !== 'support' && parsed.stance !== 'against') return null
+    return {
+      stance: parsed.stance,
+      candidate: typeof parsed.candidate === 'string' ? parsed.candidate : undefined,
+      ts: typeof parsed.ts === 'number' ? parsed.ts : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeVoteCache(uid: string, data: { stance: 'support' | 'against'; candidate: string }) {
+  try {
+    localStorage.setItem(voteCacheKey(uid), JSON.stringify({ ...data, ts: Date.now() }))
+  } catch {
+    // ignore (storage disabled)
+  }
+}
+
 export function VoterRegistration({
   statement,
   candidate = 'Cyrus',
@@ -56,6 +84,16 @@ export function VoterRegistration({
     let cancelled = false
     async function run() {
       if (!configured || !user) return
+
+      // Instant UX on reload: if we have a local cache for this user, show Submitted right away.
+      const cached = readVoteCache(user.uid)
+      if (cached && !cancelled) {
+        setVoteStatus('submitted')
+        setVoteError(null)
+        setStance(cached.stance)
+        localStorage.setItem('hasSubmittedVote', '1')
+      }
+
       try {
         const existing = await getExistingVote(user)
         if (cancelled || !existing) return
@@ -63,6 +101,7 @@ export function VoterRegistration({
         setVoteError(null)
         setStance(existing.stance)
         localStorage.setItem('hasSubmittedVote', '1')
+        writeVoteCache(user.uid, { stance: existing.stance, candidate: existing.candidate ?? candidate })
       } catch {
         // non-fatal (rules / offline / etc.)
       }
@@ -71,7 +110,7 @@ export function VoterRegistration({
     return () => {
       cancelled = true
     }
-  }, [configured, user])
+  }, [candidate, configured, user])
 
   // Auto-open voting modal for first-time visitors (until they submit a vote or dismiss it).
   useEffect(() => {
@@ -161,6 +200,7 @@ export function VoterRegistration({
       if (elapsed < 3000) await sleep(3000 - elapsed)
       setVoteStatus('submitted')
       localStorage.setItem('hasSubmittedVote', '1')
+      writeVoteCache(user.uid, { stance, candidate })
       window.dispatchEvent(new CustomEvent('voteSubmitted', { detail: { candidate, stance } }))
     } catch (e) {
       setVoteStatus('error')
