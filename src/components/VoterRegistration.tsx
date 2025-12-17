@@ -20,6 +20,10 @@ function getSavedStance(): Stance {
 
 type VoteStatus = 'idle' | 'submitting' | 'submitted' | 'error'
 
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+}
+
 export function VoterRegistration({
   statement,
   candidate = 'Cyrus',
@@ -129,7 +133,10 @@ export function VoterRegistration({
 
     setVoteStatus('submitting')
     try {
+      const startedAt = Date.now()
       await submitVote({ user, stance, candidate, source })
+      const elapsed = Date.now() - startedAt
+      if (elapsed < 3000) await sleep(3000 - elapsed)
       setVoteStatus('submitted')
       localStorage.setItem('hasSubmittedVote', '1')
       window.dispatchEvent(new CustomEvent('voteSubmitted', { detail: { candidate, stance } }))
@@ -244,7 +251,30 @@ export function VoterRegistration({
 
           <div className="row">
             <button className="btn btnSoft" onClick={googleSignIn} disabled={!configured || busy} type="button">
-              Continue with Google
+              <span className="googleBtn">
+                <span className="googleIcon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" width="18" height="18">
+                    <path
+                      fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.15 1.53 7.56 2.82l5.54-5.54C33.9 3.94 29.4 2 24 2 14.62 2 6.52 7.38 2.92 15.2l6.45 5c1.54-4.65 5.9-10.7 14.63-10.7z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M46.5 24.5c0-1.57-.14-2.88-.44-4.24H24v8.04h12.71c-.26 2.07-1.66 5.2-4.76 7.3l7.32 5.67c4.38-4.05 7.23-10.01 7.23-16.77z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M9.37 28.2c-.41-1.23-.64-2.55-.64-3.9s.23-2.67.63-3.9l-6.45-5C1.65 18.07 1 21 1 24.3s.65 6.23 1.9 8.9l6.47-5z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M24 46c5.4 0 9.9-1.78 13.2-4.83l-7.32-5.67c-1.96 1.36-4.6 2.3-5.88 2.3-8.67 0-13.04-6.05-14.57-10.7l-6.46 5C6.54 40.62 14.62 46 24 46z"
+                    />
+                    <path fill="none" d="M1 1h46v46H1z" />
+                  </svg>
+                </span>
+                Continue with Google
+              </span>
             </button>
             <div className="muted small">Fastest way to register your vote.</div>
           </div>

@@ -121,13 +121,13 @@ export function LineChart({
         <svg viewBox={`0 0 ${dims.w} ${dims.h}`} role="img" aria-label={title}>
           <defs>
             <linearGradient id="fillGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="rgba(79, 70, 229, 0.25)" />
-              <stop offset="100%" stopColor="rgba(79, 70, 229, 0.00)" />
+              <stop offset="0%" stopColor="color-mix(in oklab, var(--primary) 22%, transparent)" />
+              <stop offset="100%" stopColor="color-mix(in oklab, var(--primary) 0%, transparent)" />
             </linearGradient>
             <linearGradient id="strokeGradient" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#4f46e5" />
-              <stop offset="60%" stopColor="#7c3aed" />
-              <stop offset="100%" stopColor="#db2777" />
+              <stop offset="0%" stopColor="var(--primary)" />
+              <stop offset="65%" stopColor="var(--accent)" />
+              <stop offset="100%" stopColor="color-mix(in oklab, var(--accent) 65%, black)" />
             </linearGradient>
           </defs>
 

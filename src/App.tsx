@@ -10,6 +10,8 @@ import { auth } from './lib/firebase'
 import { signOut } from 'firebase/auth'
 import { upsertUserProfile } from './lib/users'
 
+type Theme = 'light' | 'dark'
+
 function App() {
   const data = useWarehouseRetailData()
   const authState = useAuthUser()
@@ -17,6 +19,11 @@ function App() {
   const [itemType, setItemType] = useState<string>(ALL_DRUG_TYPES_KEY)
   const [metric, setMetric] = useState<Metric>('retailSales')
   const [toast, setToast] = useState<string | null>(null)
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem('theme')
+    if (saved === 'light' || saved === 'dark') return saved
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  })
 
   const githubUrl =
     (import.meta.env.VITE_PUBLIC_GITHUB_URL as string | undefined) ??
@@ -77,6 +84,11 @@ function App() {
     })
   }, [authState])
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('theme', theme)
+  }, [theme])
+
   // Toast when vote is submitted.
   useEffect(() => {
     function onVoteSubmitted(e: Event) {
@@ -104,6 +116,15 @@ function App() {
         <div className="topBarInner">
           <div className="topBarBrand">Cyrus Campaign</div>
           <div className="authWidget">
+            <button
+              className="btn btnSoft btnSm"
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label="Toggle light/dark mode"
+              title="Toggle light/dark mode"
+            >
+              {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            </button>
             {authState.status === 'signed_in' ? (
               <>
                 <div className="authPill" title={authState.user.email ?? undefined}>
