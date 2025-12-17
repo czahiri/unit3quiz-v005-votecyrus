@@ -1,36 +1,150 @@
 import './App.css'
+import { useMemo, useState } from 'react'
+import { LineChart } from './components/LineChart'
 import { VoterRegistration } from './components/VoterRegistration'
+import { useWarehouseRetailData } from './hooks/useWarehouseRetailData'
+import type { Metric } from './utils/warehouseRetail'
+import { metricLabel, metricValue } from './utils/warehouseRetail'
 
 function App() {
+  const data = useWarehouseRetailData()
+
+  const [itemType, setItemType] = useState<string>('WINE')
+  const [metric, setMetric] = useState<Metric>('retailSales')
+
   const githubUrl =
     (import.meta.env.VITE_PUBLIC_GITHUB_URL as string | undefined) ??
     'https://github.com/<your-username>/unit3quiz-v005-votecyrus'
 
   const statement =
-    'As your elected leader, I will treat the overdose crisis like the emergency it is: expand evidence-based treatment, fund harm-reduction and recovery services, and aggressively target fentanyl trafficking—while protecting families with smart prevention and mental-health support. The goal is simple: fewer funerals, more second chances.'
+    'As your elected leader, I will protect small businesses and consumers by demanding transparent, accountable alcohol distribution: modernize inventory oversight, crack down on fraud and diversion, and reinvest revenue into prevention and community safety. We can support responsible commerce without ignoring the harms of abuse.'
+
+  const dataset = data.status === 'success' ? data.dataset : null
+
+  const monthRange = useMemo(() => {
+    if (!dataset || dataset.monthKeys.length === 0) return { start: '', end: '' }
+    return { start: dataset.monthKeys[0], end: dataset.monthKeys[dataset.monthKeys.length - 1] }
+  }, [dataset])
+
+  const points = useMemo(() => {
+    if (!dataset) return []
+    const byMonth = dataset.totalsByItemType.get(itemType)
+    if (!byMonth) return []
+    return dataset.monthKeys
+      .map((mk) => byMonth.get(mk))
+      .filter((t): t is NonNullable<typeof t> => Boolean(t))
+      .map((t) => ({
+        xLabel: t.month === 1 ? String(t.year) : '',
+        tooltipLabel: `${t.year}-${String(t.month).padStart(2, '0')}`,
+        y: metricValue(t, metric),
+      }))
+  }, [dataset, itemType, metric])
+
+  const topItemTypes = useMemo(() => {
+    if (!dataset) return []
+    const lastMonth = dataset.monthKeys[dataset.monthKeys.length - 1]
+    const rows = dataset.itemTypes
+      .map((it) => {
+        const v = dataset.totalsByItemType.get(it)?.get(lastMonth)
+        const val = v ? metricValue(v, metric) : null
+        return { itemType: it, value: val }
+      })
+      .filter((r) => r.value != null)
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+    const max = rows[0]?.value ?? 1
+    return rows.slice(0, 8).map((r) => ({ ...r, pct: ((r.value ?? 0) / max) * 100 }))
+  }, [dataset, metric])
 
   return (
     <div className="page">
       <header className="hero">
         <div className="heroInner">
-          <div className="pill">unit3quiz-v005-votecyrus</div>
-          <h1 className="h1">The Overdose Crisis: Data, Accountability, Action</h1>
+          <div className="pill">unit3quiz-v005 — Warehouse & Retail Sales</div>
+          <h1 className="h1">Warehouse & Retail Alcohol Sales: Transparency You Can Vote For</h1>
           <p className="lead">
-            This dashboard visualizes U.S. overdose death rates by drug type and lets you segment the trend.
-            I’m asking for your support to pass a serious plan that saves lives.
+            This dashboard graphs monthly warehouse and retail sales activity and lets you segment by product category.
+            I’m asking for your support to pass a plan that modernizes oversight while keeping small businesses strong.
           </p>
         </div>
       </header>
 
       <main className="container">
-        <section className="card">
-          <div className="sectionHeader">
-            <h2 className="h2">Data visualization</h2>
-            <div className="muted">Next commit adds the interactive chart + segmentation UI (drug type, population, year range).</div>
-          </div>
-          <div className="muted small">
-            (This commit exists to demonstrate <b>working Firebase authentication</b> as a discrete milestone.)
-          </div>
+        <section className="grid">
+          <section className="card">
+            <div className="sectionHeader">
+              <h2 className="h2">Segment the data</h2>
+              <div className="muted">
+                Choose an item type and metric; the chart shows totals per month across all suppliers.
+              </div>
+            </div>
+
+            {data.status === 'loading' || data.status === 'idle' ? (
+              <div className="muted">Loading and aggregating the dataset (this can take a moment)…</div>
+            ) : null}
+
+            {data.status === 'error' ? <div className="error">Error: {data.error}</div> : null}
+
+            {dataset ? (
+              <div className="controls">
+                <label className="field">
+                  <span className="label">Item type</span>
+                  <select value={itemType} onChange={(e) => setItemType(e.target.value)}>
+                    {dataset.itemTypes.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="field">
+                  <span className="label">Metric</span>
+                  <select value={metric} onChange={(e) => setMetric(e.target.value as Metric)}>
+                    <option value="retailSales">Retail Sales</option>
+                    <option value="retailTransfers">Retail Transfers</option>
+                    <option value="warehouseSales">Warehouse Sales</option>
+                    <option value="totalAll">Total (all)</option>
+                  </select>
+                </label>
+
+                <div className="muted small">
+                  Coverage: {monthRange.start} → {monthRange.end}
+                </div>
+              </div>
+            ) : null}
+
+            {topItemTypes.length > 0 ? (
+              <div className="overview">
+                <div className="eyebrow">Latest month snapshot ({monthRange.end})</div>
+                <div className="muted small">Top item types by {metricLabel(metric)}</div>
+                <div className="barList" role="list">
+                  {topItemTypes.map((r) => (
+                    <button
+                      type="button"
+                      className="barRow barButton"
+                      role="listitem"
+                      key={r.itemType}
+                      onClick={() => setItemType(r.itemType)}
+                    >
+                      <div className="barMeta">
+                        <div className="barLabel">{r.itemType}</div>
+                        <div className="barVal">{(r.value ?? 0).toFixed(2)}</div>
+                      </div>
+                      <div className="barTrack" aria-hidden="true">
+                        <div className="barFill" style={{ width: `${r.pct}%` }} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          <LineChart
+            points={points}
+            title={`${itemType} — ${metricLabel(metric)}`}
+            subtitle="Monthly totals across all suppliers"
+          />
         </section>
 
         <VoterRegistration statement={statement} />

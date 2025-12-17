@@ -97,7 +97,7 @@ export function VoterRegistration({ statement }: { statement: string }) {
         <div className="notice">
           <div className="noticeTitle">Firebase isn’t configured yet</div>
           <div className="muted">
-            Add your Firebase web app config to a <code>.env</code> file (see <code>.env.example</code>). Then restart{' '}
+            Add your Firebase web app config to a <code>.env</code> file (see <code>env.example</code>). Then restart{' '}
             <code>npm run dev</code>.
           </div>
         </div>

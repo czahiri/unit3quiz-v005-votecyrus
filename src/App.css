@@ -163,6 +163,20 @@ input:focus {
   gap: 8px;
 }
 
+.barButton {
+  text-align: left;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.barButton:hover .barLabel {
+  text-decoration: underline;
+  text-decoration-color: rgba(79, 70, 229, 0.45);
+}
+
 .barMeta {
   display: flex;
   justify-content: space-between;
