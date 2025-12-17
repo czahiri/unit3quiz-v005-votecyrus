@@ -9,7 +9,7 @@ import {
 } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { auth, isFirebaseConfigured } from '../lib/firebase'
-import { submitVote } from '../lib/votes'
+import { getExistingVote, submitVote } from '../lib/votes'
 
 type Stance = 'support' | 'against' | null
 
@@ -44,11 +44,34 @@ export function VoterRegistration({
   const [voteError, setVoteError] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const initialPopupDoneRef = useRef(false)
+  const configured = useMemo(() => isFirebaseConfigured(), [])
 
   useEffect(() => {
     if (!auth) return
     return onAuthStateChanged(auth, (u) => setUser(u))
   }, [])
+
+  // If the user is signed in (even in an incognito window), fetch their existing vote from Firestore.
+  useEffect(() => {
+    let cancelled = false
+    async function run() {
+      if (!configured || !user) return
+      try {
+        const existing = await getExistingVote(user)
+        if (cancelled || !existing) return
+        setVoteStatus('submitted')
+        setVoteError(null)
+        setStance(existing.stance)
+        localStorage.setItem('hasSubmittedVote', '1')
+      } catch {
+        // non-fatal (rules / offline / etc.)
+      }
+    }
+    run()
+    return () => {
+      cancelled = true
+    }
+  }, [configured, user])
 
   // Auto-open voting modal for first-time visitors (until they submit a vote or dismiss it).
   useEffect(() => {
@@ -75,8 +98,6 @@ export function VoterRegistration({
     if (next) localStorage.setItem('voteStance', next)
     else localStorage.removeItem('voteStance')
   }
-
-  const configured = useMemo(() => isFirebaseConfigured(), [])
 
   async function submit() {
     if (!auth) return
@@ -131,6 +152,7 @@ export function VoterRegistration({
       return
     }
 
+    // UX requirement: immediately show "Submitted" on click (even while we process in the background).
     setVoteStatus('submitting')
     try {
       const startedAt = Date.now()
@@ -222,7 +244,7 @@ export function VoterRegistration({
               disabled={!configured || voteStatus === 'submitting' || voteStatus === 'submitted'}
               type="button"
             >
-              {voteStatus === 'submitting' ? 'Submitting…' : voteStatus === 'submitted' ? submittedLabel : ctaLabel}
+              {voteStatus === 'submitting' || voteStatus === 'submitted' ? submittedLabel : ctaLabel}
             </button>
           </div>
           {voteStatus === 'submitted' ? (
@@ -315,7 +337,7 @@ export function VoterRegistration({
               type="button"
               title={!stance ? 'Choose Support or Against first' : undefined}
             >
-              {voteStatus === 'submitting' ? 'Submitting…' : voteStatus === 'submitted' ? submittedLabel : ctaLabel}
+              {voteStatus === 'submitting' || voteStatus === 'submitted' ? submittedLabel : ctaLabel}
             </button>
             <div className="muted small">Your vote is recorded after you’re signed in.</div>
           </div>
