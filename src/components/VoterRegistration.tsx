@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -7,6 +7,7 @@ import {
 } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { auth, isFirebaseConfigured } from '../lib/firebase'
+import { submitVote } from '../lib/votes'
 
 type Stance = 'support' | 'against' | null
 
@@ -15,7 +16,17 @@ function getSavedStance(): Stance {
   return v === 'support' || v === 'against' ? v : null
 }
 
-export function VoterRegistration({ statement }: { statement: string }) {
+type VoteStatus = 'idle' | 'submitting' | 'submitted' | 'error'
+
+export function VoterRegistration({
+  statement,
+  candidate = 'Cyrus',
+  autoPopup = true,
+}: {
+  statement: string
+  candidate?: string
+  autoPopup?: boolean
+}) {
   const [stance, setStance] = useState<Stance>(() => getSavedStance())
   const [user, setUser] = useState<User | null>(null)
   const [mode, setMode] = useState<'register' | 'login'>('register')
@@ -23,11 +34,26 @@ export function VoterRegistration({ statement }: { statement: string }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [voteStatus, setVoteStatus] = useState<VoteStatus>('idle')
+  const [voteError, setVoteError] = useState<string | null>(null)
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const initialPopupDoneRef = useRef(false)
 
   useEffect(() => {
     if (!auth) return
     return onAuthStateChanged(auth, (u) => setUser(u))
   }, [])
+
+  // Auto-open voting modal for first-time visitors (until they submit a vote or dismiss it).
+  useEffect(() => {
+    if (!autoPopup) return
+    if (initialPopupDoneRef.current) return
+    initialPopupDoneRef.current = true
+
+    const seen = localStorage.getItem('hasSeenVoteModal') === '1'
+    const submitted = localStorage.getItem('hasSubmittedVote') === '1'
+    if (!seen && !submitted) setIsModalOpen(true)
+  }, [autoPopup])
 
   function saveStance(next: Stance) {
     setStance(next)
@@ -54,17 +80,58 @@ export function VoterRegistration({ statement }: { statement: string }) {
     }
   }
 
+  async function castVote(source: 'modal' | 'page') {
+    setVoteError(null)
+    setVoteStatus('idle')
+
+    if (!configured) {
+      setVoteStatus('error')
+      setVoteError('Firebase is not configured.')
+      return
+    }
+
+    if (!stance) {
+      setVoteStatus('error')
+      setVoteError('Choose Support or Against to cast your vote.')
+      return
+    }
+
+    if (!user) {
+      setVoteStatus('error')
+      setVoteError('Please register or sign in to submit your vote.')
+      return
+    }
+
+    setVoteStatus('submitting')
+    try {
+      await submitVote({ user, stance, candidate, source })
+      setVoteStatus('submitted')
+      localStorage.setItem('hasSubmittedVote', '1')
+      setIsModalOpen(false)
+    } catch (e) {
+      setVoteStatus('error')
+      setVoteError(e instanceof Error ? e.message : 'Failed to submit vote.')
+    }
+  }
+
   async function doSignOut() {
     if (!auth) return
     await signOut(auth)
   }
 
-  return (
-    <section className="card">
+  function dismissModal() {
+    localStorage.setItem('hasSeenVoteModal', '1')
+    setIsModalOpen(false)
+  }
+
+  const ctaLabel = stance === 'support' ? `Submit vote for ${candidate}` : stance === 'against' ? `Submit vote (against)` : 'Submit vote'
+
+  const content = (
+    <>
       <div className="sectionHeader">
-        <h2 className="h2">Vote for Cyrus</h2>
+        <h2 className="h2">Vote for {candidate}</h2>
         <div className="muted">
-          If you support Cyrus’s plan below, register (or sign in) to vote. If you’re against it, you can still explore the data.
+          If you support {candidate}’s plan below, register (or sign in) to vote. If you’re against it, you can still explore the data.
         </div>
       </div>
 
@@ -74,23 +141,18 @@ export function VoterRegistration({ statement }: { statement: string }) {
           onClick={() => saveStance('support')}
           type="button"
         >
-          Support Cyrus
+          Support {candidate}
         </button>
         <button
           className={`btn ${stance === 'against' ? 'btnDanger' : 'btnSoft'}`}
           onClick={() => saveStance('against')}
           type="button"
         >
-          Against Cyrus
+          Against {candidate}
         </button>
         <button className="btn btnGhost" onClick={() => saveStance(null)} type="button">
           Reset
         </button>
-      </div>
-
-      <div className="statementBox">
-        <div className="eyebrow">Statement of Intent</div>
-        <p className="statement">{statement}</p>
       </div>
 
       {!configured ? (
@@ -107,77 +169,132 @@ export function VoterRegistration({ statement }: { statement: string }) {
         <div className="notice">
           <div className="noticeTitle">Thanks for being honest.</div>
           <div className="muted">
-            You can still explore the data above. If you change your mind, switch to <b>Support</b> to register.
+            If you still want to submit an official vote, you can register/sign in and press <b>Submit vote</b>.
           </div>
         </div>
       ) : null}
 
-      {stance === 'support' ? (
-        user ? (
-          <div className="success">
-            <div className="successTitle">Thank you for voting for Cyrus.</div>
-            <div className="muted">Logged in as {user.email ?? 'registered voter'}.</div>
-            <div className="row">
-              <button className="btn btnSoft" onClick={doSignOut} type="button">
-                Sign out
+      {/* Auth */}
+      {user ? (
+        <div className="success">
+          <div className="successTitle">Signed in.</div>
+          <div className="muted">Logged in as {user.email ?? 'registered voter'}.</div>
+          <div className="row">
+            <button className="btn btnSoft" onClick={doSignOut} type="button">
+              Sign out
+            </button>
+            <button
+              className="btn btnPrimary"
+              onClick={() => castVote(isModalOpen ? 'modal' : 'page')}
+              disabled={!configured || voteStatus === 'submitting'}
+              type="button"
+            >
+              {voteStatus === 'submitting' ? 'Submitting…' : ctaLabel}
+            </button>
+          </div>
+          {voteStatus === 'submitted' ? (
+            <div className="muted small">Vote recorded. Thank you for participating.</div>
+          ) : null}
+          {voteStatus === 'error' && voteError ? <div className="error">{voteError}</div> : null}
+        </div>
+      ) : (
+        <div className="authBox">
+          <div className="authTabs" role="tablist" aria-label="Auth mode">
+            <button
+              className={`tab ${mode === 'register' ? 'tabActive' : ''}`}
+              onClick={() => setMode('register')}
+              type="button"
+            >
+              Register to vote for {candidate}
+            </button>
+            <button
+              className={`tab ${mode === 'login' ? 'tabActive' : ''}`}
+              onClick={() => setMode('login')}
+              type="button"
+            >
+              I’m already registered
+            </button>
+          </div>
+
+          <div className="grid2">
+            <label className="field">
+              <span className="label">Email</span>
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+              />
+            </label>
+            <label className="field">
+              <span className="label">Password</span>
+              <input
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                type="password"
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              />
+            </label>
+          </div>
+
+          {error ? <div className="error">{error}</div> : null}
+          {voteStatus === 'error' && voteError ? <div className="error">{voteError}</div> : null}
+
+          <div className="row">
+            <button className="btn btnPrimary" onClick={submit} disabled={!configured || busy || !email || !password}>
+              {busy ? 'Working…' : mode === 'register' ? 'Register' : 'Sign in'}
+            </button>
+            <button
+              className="btn btnSoft"
+              onClick={() => castVote(isModalOpen ? 'modal' : 'page')}
+              disabled={!configured || voteStatus === 'submitting' || !stance}
+              type="button"
+              title={!stance ? 'Choose Support or Against first' : undefined}
+            >
+              {voteStatus === 'submitting' ? 'Submitting…' : ctaLabel}
+            </button>
+            <div className="muted small">Your vote is recorded after you’re signed in.</div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+
+  return (
+    <>
+      {isModalOpen ? (
+        <div className="modalOverlay" role="dialog" aria-modal="true" aria-label={`Vote for ${candidate}`}>
+          <div className="modalCard">
+            <div className="modalTop">
+              <div className="modalTitle">Vote for {candidate}</div>
+              <button className="btn btnGhost" type="button" onClick={dismissModal}>
+                Close
               </button>
+            </div>
+            <div className="modalBody">{content}</div>
+            <div className="modalFoot muted small">
+              First-time prompt: this opens automatically once. You can reopen voting anytime on the page below.
             </div>
           </div>
-        ) : (
-          <div className="authBox">
-            <div className="authTabs" role="tablist" aria-label="Auth mode">
-              <button
-                className={`tab ${mode === 'register' ? 'tabActive' : ''}`}
-                onClick={() => setMode('register')}
-                type="button"
-              >
-                Register to vote for Cyrus
-              </button>
-              <button
-                className={`tab ${mode === 'login' ? 'tabActive' : ''}`}
-                onClick={() => setMode('login')}
-                type="button"
-              >
-                I’m already registered
-              </button>
-            </div>
-
-            <div className="grid2">
-              <label className="field">
-                <span className="label">Email</span>
-                <input
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                />
-              </label>
-              <label className="field">
-                <span className="label">Password</span>
-                <input
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  type="password"
-                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                />
-              </label>
-            </div>
-
-            {error ? <div className="error">{error}</div> : null}
-
-            <div className="row">
-              <button className="btn btnPrimary" onClick={submit} disabled={!configured || busy || !email || !password}>
-                {busy ? 'Working…' : mode === 'register' ? 'Register' : 'Sign in'}
-              </button>
-              <div className="muted small">
-                Demo note: this uses Firebase email/password auth. Choose a strong password.
-              </div>
-            </div>
-          </div>
-        )
+        </div>
       ) : null}
-    </section>
+
+      <section className="card">
+        {content}
+
+        <div className="statementBox">
+          <div className="eyebrow">Statement of Intent</div>
+          <p className="statement">{statement}</p>
+        </div>
+
+        <div className="row">
+          <button className="btn btnSoft" type="button" onClick={() => setIsModalOpen(true)}>
+            Open voting pop‑up
+          </button>
+        </div>
+      </section>
+    </>
   )
 }
 

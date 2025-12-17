@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
+import { getFirestore } from 'firebase/firestore'
 
 function mustEnv(name: string): string {
   const v = import.meta.env[name]
@@ -26,5 +27,6 @@ export function isFirebaseConfigured() {
 
 export const firebaseApp = isFirebaseConfigured() ? initializeApp(firebaseConfig) : null
 export const auth = firebaseApp ? getAuth(firebaseApp) : null
+export const db = firebaseApp ? getFirestore(firebaseApp) : null
 
 

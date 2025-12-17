@@ -158,7 +158,7 @@ function App() {
           />
         </section>
 
-        <VoterRegistration statement={statement} />
+        <VoterRegistration statement={statement} candidate="Cyrus" autoPopup />
 
         <footer className="footer">
           <div className="footerGrid">
@@ -179,6 +179,11 @@ function App() {
                 </a>
               </div>
             </div>
+          </div>
+
+          <div className="footerIntent">
+            <div className="eyebrow">Statement of Intent (at the bottom)</div>
+            <div className="muted">{statement}</div>
           </div>
         </footer>
       </main>
